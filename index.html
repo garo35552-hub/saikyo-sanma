@@ -397,30 +397,37 @@ body.tilt #table{background:#15382a;background-image:none}
 
 @media (prefers-reduced-motion:reduce){.mascot .pai,.mascot .bubble.pop{animation:none}.t.can{transition:none}.callout,.callout .cw,.callout .cn,.badge{animation:none}.t.fi.dora::after{animation:none;background-position:50% 0;opacity:.5}}
 
-/* スマホの横画面: 左に卓、右に設定・手牌・アシスタント (縦画面・タブレット・PC には効かない) */
+/* スマホの横画面: 上に卓とボタン、下に大きな手牌 (設定とアシスタントは下にスクロール) */
 @media (orientation:landscape) and (max-height:500px) and (pointer:coarse){
-  .wrap{padding-block:4px 12px;padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
-  .layout{grid-template-columns:var(--bs,320px) minmax(0,1fr);grid-template-areas:"board head" "board hand" "board coach";justify-content:stretch;align-items:start;gap:6px 8px}
-  /* 卓の箱をほどいて、卓と手牌を別々の場所に置く */
-  #table{display:contents}
-  #table>.board,#table>.idle{grid-area:board;position:sticky;top:4px;background:var(--felt);border-radius:12px}
-  body.tilt #table>.board{background:#15382a}
-  #table>.hand-area{grid-area:hand;width:auto;background:var(--felt);color:var(--felt-ink);border-radius:12px;padding:6px;box-sizing:border-box;gap:6px}
-  body.tilt #table>.hand-area{background:#15382a}
-  header.bar{gap:4px 8px}
+  html,body{overflow-anchor:none}
+  .wrap{padding-block:2px 12px;padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}
+  .layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"table" "head" "coach";gap:8px}
+  #table{display:grid;grid-template-columns:minmax(0,1fr) var(--bs,240px) minmax(0,1fr);grid-template-rows:var(--bs,240px) auto;grid-template-areas:". board act" "hand hand hand";gap:4px 8px;padding:4px 6px;align-content:start}
+  body.tilt #table{background:#15382a}
+  #table>.board,#table>.idle{grid-area:board;width:var(--bs,240px)}
+  #table>.idle{grid-column:1/-1;width:auto}
+  #table>.hand-area{display:contents}
+  #table .hand-row{grid-area:hand;padding-top:14px;gap:4px 10px;justify-content:center;flex-wrap:nowrap}
+  #table .hand{flex-wrap:nowrap}
+  #table .melds.mine{--w:calc(var(--hw)*.5);margin-left:0;align-self:flex-end}
+  #table .act-row{grid-area:act;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:8px;min-width:0;padding:30px 0 2px}
+  #table .actions{justify-content:flex-end}
+  #table .act{min-height:44px;font-size:16px}
+  header.bar{gap:4px 10px}
   header.bar h1{font-size:16px}
   header.bar .sub,header.bar .mascot{display:none}
   header.bar .toggles{margin-left:0;gap:4px 10px;font-size:12px}
-  header.bar .toggles .stats-btn{font-size:12px;padding:3px 10px}
-  .speed-range{width:90px}
   .coach{grid-area:coach;position:static;max-height:none;padding:10px}
 }
+#clock{position:fixed;z-index:40;right:max(10px,env(safe-area-inset-right,0px));top:max(6px,env(safe-area-inset-top,0px));min-width:64px;text-align:center;padding:3px 12px;border-radius:999px;background:#111c;color:#fff;font:700 20px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#clock.low{background:#c92a2a}
+#clock[hidden]{display:none}
 </style>
 
 <div class="wrap">
   <div class="layout">
     <header class="bar">
-      <h1>最強三麻</h1><span class="sub" id="subline"><span>三人東南戦</span><span>雀魂/天鳳ルール</span><span>持ち時間なし</span></span>
+      <h1>最強三麻</h1><span class="sub" id="subline"><span>三人東南戦</span><span>雀魂/天鳳ルール</span></span>
       <div class="toggles">
         <label class="speed-row"><span class="speed-name">CPUの速さ</span><span class="speed-end">遅</span><input type="range" id="speed" class="speed-range" min="1" max="5" step="0.1" value="3" aria-label="CPUの速さ"><span class="speed-end">速</span> <span id="speed-lab" class="speed-lab">普通</span></label>
         <label><input type="checkbox" id="hint"> おすすめ牌に印</label>
@@ -428,6 +435,7 @@ body.tilt #table{background:#15382a;background-image:none}
         <label><input type="checkbox" id="tilt"> 立体表示</label>
         <label><input type="checkbox" id="sfx"> 効果音</label>
         <label id="tap2-row" hidden><input type="checkbox" id="tap2"> 選んでから捨てる</label>
+        <label>制限時間 <select id="limit"><option value="0">なし</option><option value="10">10秒</option><option value="20" selected>20秒</option><option value="30">30秒</option></select></label>
         <button type="button" id="stats-btn" class="stats-btn">📊 成績を見る</button>
         <button type="button" id="quit-btn" class="stats-btn" hidden>⚙ 対局設定に戻る</button>
       </div>
@@ -513,13 +521,14 @@ body.tilt #table{background:#15382a;background-image:none}
     <div class="st-actions setup-foot"><button type="button" class="stats-btn" id="setup-stats">📊 成績を見る</button><button class="primary" id="start">対局開始</button></div>
   </div>
 </div>
-<script src="i18n.js?v=7b109ff8b"></script>
-<script>window.APP_VER="7b109ff8b"</script>
-<script src="engine.js?v=7b109ff8b"></script>
-<script src="miai-bridge.js?v=7b109ff8b"></script>
-<script src="aidata.js?v=7b109ff8b"></script>
-<script src="paifu.js?v=7b109ff8b"></script>
-<script src="ui.js?v=7b109ff8b"></script>
+<script src="i18n.js?v=7b109ff8c"></script>
+<script>window.APP_VER="7b109ff8c"</script>
+<script src="engine.js?v=7b109ff8c"></script>
+<script src="miai-bridge.js?v=7b109ff8c"></script>
+<script src="aidata.js?v=7b109ff8c"></script>
+<script src="paifu.js?v=7b109ff8c"></script>
+<script src="ui.js?v=7b109ff8c"></script>
 
+<div id="clock" hidden></div>
 </body>
 </html>

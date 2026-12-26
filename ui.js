@@ -595,6 +595,32 @@
       if (t) { e.preventDefault(); onTile(+t.dataset.id); }
     });
   }
+  // 制限時間: 時間切れは、和了できれば和了、鳴きはスキップ、自分の番はツモ切り
+  let clockId = 0;
+  const limitSec = () => +($('#limit') && $('#limit').value) || 0;
+  function startClock(pd) {
+    clearInterval(clockId);
+    const C = $('#clock'); if (!C) return;
+    let left = limitSec() * 1000, last = performance.now();
+    if (!left) { C.hidden = true; return; }
+    const tick = () => {
+      const now = performance.now(), busy = document.hidden || document.querySelector('.ov:not([hidden])');
+      if (!busy) left -= Math.min(now - last, 500);
+      last = now;
+      if (S.pending !== pd || !limitSec()) { clearInterval(clockId); C.hidden = true; return; }
+      const s = Math.max(0, Math.ceil(left / 1000));
+      C.hidden = false; C.textContent = '残り ' + s + '秒'; C.classList.toggle('low', s <= 5);
+      if (left > 0) return;
+      clearInterval(clockId); C.hidden = true;
+      const o = pd.req.opts;
+      S.kanPick = false; S.chiPick = false; S.riichiMode = false;
+      if (o.tsumo) return resolve({ type: 'tsumo' });
+      if (o.ron) return resolve({ type: 'ron' });
+      if (pd.req.type === 'turn') return resolve({ type: 'discard', tile: o.discards.includes(o.drawn) ? o.drawn : o.discards[o.discards.length - 1] });
+      resolve({ type: 'pass' });
+    };
+    clockId = setInterval(tick, 200); tick();
+  }
   function resolve(r) {
     const pd = S.pending; if (!pd) return;
     S.pending = null; S.riichiMode = false; S.chiPick = false; S.kanPick = false;
@@ -1390,7 +1416,7 @@
         return { type: 'discard', tile: id };
       }
     }
-    return new Promise(res => { S.pending = { at: performance.now(), seat, req, resolve: res }; startAdvice(); });
+    return new Promise(res => { S.pending = { at: performance.now(), seat, req, resolve: res }; startClock(S.pending); startAdvice(); });
   }
   async function claudeTurn(seat, req) {
     const G = S.G, o = req.opts, P = G.h.P[seat];
@@ -1784,7 +1810,7 @@ JSONのみで回答: {"discard":"5m","riichi":false}  (牌表記は 1m〜9m, 1p�
     // 牌譜 (天鳳形式) の記録
     S.rec = window.Paifu ? new Paifu.Recorder(MJ, { names: seats.map(p => p.name), length: +$('#length').value, title: '麻雀練習卓' }) : null;
     S.recInfo = { id: Stats.cur.id, at: Stats.cur.at, n: NPL, rule: S.rule, length: +$('#length').value, me: S.me, opp: Stats.cur.opp, done: false };
-    $('#subline').innerHTML = `<span>${NPL === 3 ? '三人' : '四人'}${$('#length').value === '2' ? '東南戦' : '東風戦'}</span><span>${S.rule === 'tenhou' ? '天鳳ルール準拠' : '雀魂ルール準拠'}</span><span>持ち時間なし</span>`;
+    $('#subline').innerHTML = `<span>${NPL === 3 ? '三人' : '四人'}${$('#length').value === '2' ? '東南戦' : '東風戦'}</span><span>${S.rule === 'tenhou' ? '天鳳ルール準拠' : '雀魂ルール準拠'}</span>`;
     fitTable();
     // 小さいスマホでは、対局が始まったら卓の上端まで自動でスクロールする (卓と手牌を1画面に)
     if (matchMedia('(max-width:385px),(max-width:980px) and (max-height:600px)').matches && !matchMedia('(orientation:landscape) and (max-height:500px) and (pointer:coarse)').matches) setTimeout(() => $('#table').scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
@@ -1834,8 +1860,9 @@ JSONのみで回答: {"discard":"5m","riichi":false}  (牌表記は 1m〜9m, 1p�
     // スマホの横画面: 画面の高さに卓と手牌が収まるように、卓の大きさと手牌1枚の幅を決める
     if (matchMedia('(orientation:landscape) and (max-height:500px) and (pointer:coarse)').matches) {
       const H = innerHeight, W = document.documentElement.clientWidth;
-      const bs = Math.floor(Math.max(220, Math.min(H - 8, W * 0.5)));
-      const hw = Math.max(16, Math.min((W - bs - 8 - 16 - 24) / 16.2, 34));
+      // 手牌14枚が横幅いっぱいに入る大きさ。残りの高さを卓にする
+      const hw = Math.max(20, Math.min((W - 130) / 14.4, H * 0.15, 56));
+      const bs = Math.floor(Math.max(170, Math.min(H - hw * 1.36 - 14 - 22, W * 0.62)));
       root.style.setProperty('--bs', bs + 'px'); root.style.setProperty('--hw', hw.toFixed(1) + 'px');
       $('.coach').style.maxHeight = ''; return;
     }
@@ -1854,6 +1881,15 @@ JSONのみで回答: {"discard":"5m","riichi":false}  (牌表記は 1m〜9m, 1p�
     const coach = $('.coach'); coach.style.maxHeight = (innerHeight - (coach.getBoundingClientRect().top + scrollY) - 8) + 'px';
   }
   addEventListener('resize', fitTable);
+  document.addEventListener('DOMContentLoaded', () => {
+    const L = $('#limit'); if (!L) return;
+    try { const v = localStorage.getItem('sanma-limit'); if (v != null) L.value = v; } catch (e) {}
+    L.onchange = () => { try { localStorage.setItem('sanma-limit', L.value); } catch (e) {} if (S.pending) startClock(S.pending); };
+    // 横画面では、対局を始めたら卓を画面の上に合わせる
+    const top = () => { if (matchMedia('(orientation:landscape) and (max-height:500px) and (pointer:coarse)').matches) { fitTable(); $('#table').scrollIntoView(); } };
+    $('#start').addEventListener('click', () => setTimeout(top, 300));
+    addEventListener('orientationchange', () => setTimeout(() => { top(); dispatchEvent(new Event('resize')); }, 350));
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     bindTable();
