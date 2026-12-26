@@ -19,6 +19,7 @@ jobs:
           cat app.zip.part* > app.zip
           echo "a0a0998b681c7be1b949267f5df4923b2ef3921468d795969f76c38179f465b3  app.zip" | sha256sum -c
           unzip -q app.zip -d site
+          cp ui.js index.html site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
