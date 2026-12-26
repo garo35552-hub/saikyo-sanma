@@ -1,0 +1,26 @@
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cat app.zip.part* > app.zip
+          echo "a0a0998b681c7be1b949267f5df4923b2ef3921468d795969f76c38179f465b3  app.zip" | sha256sum -c
+          unzip -q app.zip -d site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
